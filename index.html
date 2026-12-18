@@ -362,29 +362,34 @@ input:focus,select:focus{outline:none;border-color:rgba(52,211,153,.6)}
       '<div class="disp-info"><b>' + p.name + '</b><span>' + p.form + ' · تشغيلة ' + b.batch + ' · تنتهي ' + fmtDate(b.exp) + '</span></div>' +
       '<label class="lab" for="dQty">الكمية المصروفة</label>' +
       '<input id="dQty" type="number" min="1" max="' + b.qty + '" value="1" inputmode="numeric">' +
+      (daysUntil(b.exp) < 0 ? '<p class="err" style="margin-top:8px">الدفعة دي منتهية ومش هتتصرف. الصرف بيتم من أول دفعة سليمة.</p>' : '') +
       '<p class="fefo" id="fefo"></p>' +
       '<p class="err" id="dErr" hidden>الكمية أكبر من المتاح في الدفعات.</p>' +
       '<div class="modal-foot"><button class="btn" id="dCancel" type="button">إلغاء</button><button class="btn primary" id="dGo" type="button">تأكيد الصرف</button></div>';
 
     var input = $('#dQty');
+    function validChain(pid) {
+      return batches.filter(function (x) { return x.pid === pid && x.qty > 0 && daysUntil(x.exp) >= 0; })
+        .sort(function (a, c) { return daysUntil(a.exp) - daysUntil(c.exp); });
+    }
     function preview() {
       var want = Math.max(1, Number(input.value) || 1);
-      var chain = batches.filter(function (x) { return x.pid === b.pid && x.qty > 0; })
-        .sort(function (a, c) { return daysUntil(a.exp) - daysUntil(c.exp); });
+      var chain = validChain(b.pid);
       var left = want, parts = [];
       chain.forEach(function (x) {
         if (left <= 0) return;
         var take = Math.min(left, x.qty); left -= take;
         if (take > 0) parts.push(x.batch + ' (' + take + ')');
       });
+      if (!chain.length) { $('#fefo').textContent = 'كل دفعات الصنف منتهية — مفيش صرف.'; return; }
       $('#fefo').textContent = left > 0 ? 'المتاح ' + (want - left) + ' فقط.' : 'هيتخصم من: ' + parts.join(' ← ');
     }
     input.addEventListener('input', preview); preview();
+    if (!validChain(b.pid).length) { $('#dGo').disabled = true; }
     $('#dCancel').addEventListener('click', closeModal);
     $('#dGo').addEventListener('click', function () {
       var want = Math.max(1, Number(input.value) || 1);
-      var chain = batches.filter(function (x) { return x.pid === b.pid && x.qty > 0; })
-        .sort(function (a, c) { return daysUntil(a.exp) - daysUntil(c.exp); });
+      var chain = validChain(b.pid);
       var left = want;
       chain.forEach(function (x) { if (left <= 0) return; var take = Math.min(left, x.qty); x.qty -= take; left -= take; });
       if (left > 0) { $('#dErr').hidden = false; return; }
